@@ -1,0 +1,20 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    volumes:
+      # Live-edit quotes.txt or drop new .py plugins into engines/ without rebuilding
+      - ./backend/quotes.txt:/app/quotes.txt:ro
+      - ./backend/engines:/app/engines:ro
+    restart: unless-stopped
+
+  frontend:
+    image: nginx:alpine
+    ports:
+      - "5500:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+    depends_on:
+      - backend
+    restart: unless-stopped
