@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>goof</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="home">
+    <a href="index.html" class="logo">
+      <img src="potato.png" alt="potato" />
+      <span class="logo-text">goof</span>
+    </a>
+
+    <form class="search-form" action="search.html" method="GET">
+      <input
+        class="search-input"
+        type="text"
+        name="q"
+        autocomplete="off"
+        autofocus
+        required
+      />
+      <button class="search-btn" type="submit">Search</button>
+    </form>
+
+    <p class="quote" id="quote"></p>
+  </main>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000";
+
+    fetch(`${API_BASE}/api/quote`)
+      .then((res) => res.json())
+      .then((data) => {
+        document.getElementById("quote").textContent = data.quote || "";
+      })
+      .catch(() => {
+        document.getElementById("quote").textContent = "It's a potato. It tries its best.";
+      });
+  </script>
+</body>
+</html>
