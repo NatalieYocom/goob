@@ -5,6 +5,60 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>goof</title>
   <link rel="stylesheet" href="style.css" />
+  <style>
+    .more-menu {
+      position: relative;
+      display: inline-block;
+    }
+
+    .more-dropdown {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      margin-top: 4px;
+      background: #ffffff;
+      border: 1px solid #000000;
+      min-width: 175px;
+      z-index: 100;
+    }
+
+    .more-dropdown.open {
+      display: block;
+    }
+
+    .more-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      background: #ffffff;
+      border: none;
+      border-bottom: 1px solid #eeeeee;
+      padding: 7px 10px;
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      color: #111111;
+    }
+
+    .more-item:last-child {
+      border-bottom: none;
+    }
+
+    .more-item:hover,
+    .more-item.active {
+      background: #f2f2f2;
+      font-weight: bold;
+    }
+
+    .more-alias {
+      color: #777777;
+      font-size: 11px;
+      margin-left: 12px;
+    }
+  </style>
 </head>
 <body>
   <header class="top-header">
@@ -60,7 +114,6 @@
     }
 
     function writeStatsCookie(stats) {
-      // Keep cookie compact (well under browser 4KB limit)
       while (encodeURIComponent(JSON.stringify(stats)).length > 3200 && stats.recent.length > 0) {
         stats.recent.pop();
       }
@@ -114,8 +167,8 @@
       return `<img class="favicon" src="${iconUrl}" alt="" onerror="this.outerHTML='<span class=\\'favicon-fallback\\'>${letter}</span>'" />`;
     }
 
-    // --- Build Dynamic Filter Tabs (@all, @wikipedia, @reddit, @youtube, @amazon, @stats) ---
-    async function buildTabs(activeTarget, cleanQuery) {
+    // --- Build Primary Tabs (All, Google, Yandex, Brave) + Organized "More ▾" Menu ---
+    async function buildTabs(rawTarget, cleanQuery) {
       const tabsBar = document.getElementById("tabsBar");
       let engines = [];
       try {
@@ -124,37 +177,105 @@
         engines = data.engines || [];
       } catch {
         engines = [
-          { name: "wikipedia", label: "Wikipedia" },
-          { name: "reddit", label: "Reddit" },
-          { name: "youtube", label: "YouTube" },
-          { name: "amazon", label: "Amazon" },
+          { name: "google", label: "Google", aliases: ["g"], include_in_all: true },
+          { name: "yandex", label: "Yandex", aliases: ["y"], include_in_all: true },
+          { name: "brave", label: "Brave", aliases: ["b"], include_in_all: true },
+          { name: "github", label: "GitHub", aliases: ["gh"], include_in_all: false },
+          { name: "reddit", label: "Reddit", aliases: ["r"], include_in_all: false },
+          { name: "stackoverflow", label: "Stack Overflow", aliases: ["so"], include_in_all: false },
+          { name: "youtube", label: "YouTube", aliases: ["yt"], include_in_all: false },
         ];
       }
 
+      // Resolve alias (e.g. "gh" -> "github") so tab highlight matches properly
+      let activeTarget = rawTarget;
+      const matchedEngine = engines.find(
+        (e) =>
+          e.name.toLowerCase() === rawTarget ||
+          (e.aliases || []).map((a) => a.toLowerCase()).includes(rawTarget)
+      );
+      if (matchedEngine) {
+        activeTarget = matchedEngine.name.toLowerCase();
+      }
+
+      const primaryEngines = engines.filter((e) => e.include_in_all !== false);
+      const secondaryEngines = engines.filter((e) => e.include_in_all === false);
       const baseQuery = cleanQuery || "potato";
-      const tabItems = [
+
+      const primaryTabs = [
         { key: "all", label: "All", q: baseQuery },
-        ...engines.map((e) => ({
+        ...primaryEngines.map((e) => ({
           key: e.name.toLowerCase(),
           label: e.label,
           q: `@${e.name} ${baseQuery}`,
         })),
-        { key: "stats", label: "Your Stats", q: "@stats" },
       ];
 
-      tabsBar.innerHTML = tabItems
+      let html = primaryTabs
         .map((tab) => {
           const isActive = tab.key === activeTarget ? "active" : "";
           return `<button class="tab-btn ${isActive}" type="button" data-q="${escapeHtml(tab.q)}">${escapeHtml(tab.label)}</button>`;
         })
         .join("");
 
-      tabsBar.querySelectorAll(".tab-btn").forEach((btn) => {
+      if (secondaryEngines.length > 0) {
+        const activeSecondary = secondaryEngines.find(
+          (e) => e.name.toLowerCase() === activeTarget
+        );
+        const moreLabel = activeSecondary ? `More: ${activeSecondary.label} ▾` : "More ▾";
+        const moreActiveClass = activeSecondary ? "active" : "";
+
+        const dropdownItems = secondaryEngines
+          .map((e) => {
+            const key = e.name.toLowerCase();
+            const isItemActive = key === activeTarget ? "active" : "";
+            const aliasHint = e.aliases && e.aliases.length ? `@${e.aliases[0]}` : `@${e.name}`;
+            const q = `@${e.name} ${baseQuery}`;
+            return `
+              <button class="more-item ${isItemActive}" type="button" data-q="${escapeHtml(q)}">
+                <span>${escapeHtml(e.label)}</span>
+                <span class="more-alias">${escapeHtml(aliasHint)}</span>
+              </button>
+            `;
+          })
+          .join("");
+
+        html += `
+          <div class="more-menu">
+            <button class="tab-btn ${moreActiveClass}" id="moreMenuBtn" type="button">${escapeHtml(moreLabel)}</button>
+            <div class="more-dropdown" id="moreDropdown">${dropdownItems}</div>
+          </div>
+        `;
+      }
+
+      const statsActive = activeTarget === "stats" ? "active" : "";
+      html += `<button class="tab-btn ${statsActive}" type="button" data-q="@stats">Your Stats</button>`;
+
+      tabsBar.innerHTML = html;
+
+      // Wire navigation for all direct tabs & dropdown engine items
+      tabsBar.querySelectorAll("[data-q]").forEach((btn) => {
         btn.addEventListener("click", () => {
           window.location.href = `search.html?q=${encodeURIComponent(btn.dataset.q)}`;
         });
       });
+
+      // Wire "More ▾" dropdown toggle
+      const moreBtn = document.getElementById("moreMenuBtn");
+      const moreDropdown = document.getElementById("moreDropdown");
+      if (moreBtn && moreDropdown) {
+        moreBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          moreDropdown.classList.toggle("open");
+        });
+      }
+
+      return activeTarget;
     }
+
+    document.addEventListener("click", () => {
+      document.getElementById("moreDropdown")?.classList.remove("open");
+    });
 
     // --- Render Cookie Analytics View (@stats) ---
     function renderStatsPage() {
@@ -251,9 +372,9 @@
     // --- Main Execution ---
     async function init() {
       const { target, cleanQuery } = parseQuery(rawQuery);
-      await buildTabs(target, cleanQuery);
+      const resolvedTarget = await buildTabs(target, cleanQuery);
 
-      if (target === "stats") {
+      if (resolvedTarget === "stats") {
         renderStatsPage();
         return;
       }
@@ -263,7 +384,7 @@
         return;
       }
 
-      recordSearchInCookie(rawQuery, target);
+      recordSearchInCookie(rawQuery, resolvedTarget);
       const start = performance.now();
 
       try {
@@ -271,7 +392,7 @@
         const data = await res.json();
         const elapsed = ((performance.now() - start) / 1000).toFixed(2);
 
-        const scopeText = data.target === "all" ? "all engines" : `@${data.target}`;
+        const scopeText = data.target === "all" ? "Google, Yandex & Brave" : `@${data.target}`;
         document.getElementById("statusBar").textContent =
           `${data.total_count} unique results across ${scopeText} (${elapsed}s)`;
 
@@ -297,7 +418,6 @@
           )
           .join("");
 
-        // Track clicks locally in browser cookie only
         document.querySelectorAll(".result-title").forEach((link) => {
           link.addEventListener("click", () => {
             recordClickInCookie(link.dataset.engine || "unknown");
