@@ -1,4 +1,12 @@
 services:
+  searxng:
+    image: docker.io/searxng/searxng:latest
+    volumes:
+      - ./searxng:/etc/searxng:rw
+    environment:
+      - SEARXNG_BASE_URL=http://searxng:8080/
+    restart: unless-stopped
+
   backend:
     build: ./backend
     ports:
@@ -7,6 +15,8 @@ services:
       # Live-edit quotes.txt or drop new .py plugins into engines/ without rebuilding
       - ./backend/quotes.txt:/app/quotes.txt:ro
       - ./backend/engines:/app/engines:ro
+    depends_on:
+      - searxng
     restart: unless-stopped
 
   frontend:
@@ -19,4 +29,3 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
-    
