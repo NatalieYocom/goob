@@ -1,9 +1,11 @@
 import asyncio
+from contextlib import asynccontextmanager
 import importlib
 from pathlib import Path
 import pkgutil
 import random
 import re
+import time
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from fastapi import FastAPI, Query
@@ -13,17 +15,12 @@ import httpx
 BASE_DIR = Path(__file__).resolve().parent
 QUOTES_FILE = BASE_DIR / "quotes.txt"
 
-app = FastAPI(title="goof backend", docs_url=None, redoc_url=None)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["GET"],
-    allow_headers=["*"],
-)
+ENGINE_TIMEOUT = 2.2  # Hard ceiling per engine so slow APIs never stall results
+CACHE_TTL = 300  # 5-minute RAM-only cache (zero disk writes)
+MAX_CACHE_ITEMS = 256
 
 
-# --- Auto-Discover Engine Plugins ---
+# --- Auto-Discover Engine Plugins Once at Startup ---
 def load_engines() -> tuple[list, dict]:
   ordered_engines = []
   lookup = {}
@@ -44,11 +41,48 @@ def load_engines() -> tuple[list, dict]:
   return ordered_engines, lookup
 
 
+def load_quotes() -> list[str]:
+  if not QUOTES_FILE.exists():
+    return ["It's a potato. It tries its best."]
+  lines = [
+      line.strip()
+      for line in QUOTES_FILE.read_text(encoding="utf-8").splitlines()
+      if line.strip() and not line.strip().startswith("#")
+  ]
+  return lines or ["It's a potato. It tries its best."]
+
+
 ENGINES_LIST, ENGINES_MAP = load_engines()
+QUOTES_LIST = load_quotes()
+RAM_CACHE: dict[str, tuple[float, dict]] = {}
+
+
+# --- Persistent HTTP Client Pool ---
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+  app.state.http = httpx.AsyncClient(
+      timeout=httpx.Timeout(ENGINE_TIMEOUT, connect=1.2),
+      follow_redirects=True,
+      limits=httpx.Limits(max_connections=60, max_keepalive_connections=30),
+  )
+  yield
+  await app.state.http.aclose()
+
+
+app = FastAPI(
+    title="goof backend", docs_url=None, redoc_url=None, lifespan=lifespan
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
 
 
 # --- URL Normalization for Deduplication ---
-TRACKING_PARAMS = {
+TRACKING_PARAMS = frozenset({
     "utm_source",
     "utm_medium",
     "utm_campaign",
@@ -59,13 +93,12 @@ TRACKING_PARAMS = {
     "tag",
     "fbclid",
     "gclid",
-}
+})
 
 
 def normalize_url(raw_url: str) -> str:
   try:
     parsed = urlparse(raw_url.strip())
-    scheme = "https"
     netloc = parsed.netloc.lower().removeprefix("www.")
     path = parsed.path.rstrip("/")
     clean_query = urlencode(
@@ -76,35 +109,37 @@ def normalize_url(raw_url: str) -> str:
         ],
         doseq=True,
     )
-    return urlunparse((scheme, netloc, path, "", clean_query, ""))
+    return urlunparse(("https", netloc, path, "", clean_query, ""))
   except Exception:
     return raw_url.strip().lower()
 
 
 # --- Query Parser ---
+QUERY_RE = re.compile(r"^@([a-zA-Z0-9_-]+)\s+(.+)$")
+
+
 def parse_query(raw_q: str) -> tuple[str, str]:
-  match = re.match(r"^@([a-zA-Z0-9_-]+)\s+(.+)$", raw_q.strip())
+  match = QUERY_RE.match(raw_q.strip())
   if match:
     return match.group(1).lower(), match.group(2).strip()
   return "all", raw_q.strip()
 
 
+# --- Bounded Engine Runner ---
+async def run_engine(eng, client: httpx.AsyncClient, query: str) -> list[dict]:
+  try:
+    res = await asyncio.wait_for(
+        eng.search(client, query), timeout=ENGINE_TIMEOUT
+    )
+    return res if isinstance(res, list) else []
+  except Exception:
+    return []
+
+
 # --- Endpoints ---
 @app.get("/api/quote")
 async def get_quote():
-  if not QUOTES_FILE.exists():
-    return {"quote": "It's a potato. It tries its best."}
-
-  lines = [
-      line.strip()
-      for line in QUOTES_FILE.read_text(encoding="utf-8").splitlines()
-      if line.strip() and not line.strip().startswith("#")
-  ]
-  return {
-      "quote": (
-          random.choice(lines) if lines else "It's a potato. It tries its best."
-      )
-  }
+  return {"quote": random.choice(QUOTES_LIST)}
 
 
 @app.get("/api/engines")
@@ -125,20 +160,27 @@ async def list_engines():
 async def search(q: str = Query(..., min_length=1, max_length=300)):
   target, clean_q = parse_query(q)
 
-  # Select target engine(s)
   if target == "all":
     selected = ENGINES_LIST
   elif target in ENGINES_MAP:
     selected = [ENGINES_MAP[target]]
   else:
-    # Unknown @tag falls back to searching all engines with the full string
     selected = ENGINES_LIST
     clean_q = q.strip()
     target = "all"
 
-  async with httpx.AsyncClient(timeout=7.0, follow_redirects=True) as client:
-    tasks = [eng.search(client, clean_q) for eng in selected]
-    raw_batches = await asyncio.gather(*tasks, return_exceptions=True)
+  # Return immediately if cached in RAM
+  cache_key = f"{target}:{clean_q.lower()}"
+  now = time.monotonic()
+  cached = RAM_CACHE.get(cache_key)
+  if cached and now < cached[0]:
+    return cached[1]
+
+  # Run all selected engines concurrently with a hard per-engine timeout
+  client = app.state.http
+  raw_batches = await asyncio.gather(
+      *(run_engine(eng, client, clean_q) for eng in selected)
+  )
 
   # Separate results per engine while deduplicating URLs globally
   seen_urls = set()
@@ -146,15 +188,12 @@ async def search(q: str = Query(..., min_length=1, max_length=300)):
   total_count = 0
 
   for eng, batch in zip(selected, raw_batches):
-    if isinstance(batch, Exception) or not isinstance(batch, list):
-      items = []
-    else:
-      items = []
-      for item in batch:
-        norm = normalize_url(item.get("url", ""))
-        if norm and norm not in seen_urls:
-          seen_urls.add(norm)
-          items.append(item)
+    items = []
+    for item in batch:
+      norm = normalize_url(item.get("url", ""))
+      if norm and norm not in seen_urls:
+        seen_urls.add(norm)
+        items.append(item)
 
     total_count += len(items)
     sections.append({
@@ -164,9 +203,17 @@ async def search(q: str = Query(..., min_length=1, max_length=300)):
         "results": items,
     })
 
-  return {
+  payload = {
       "query": clean_q,
       "target": target,
       "total_count": total_count,
       "sections": sections,
   }
+
+  # Evict oldest entry if cache is full, then store in RAM
+  if len(RAM_CACHE) >= MAX_CACHE_ITEMS:
+    oldest_key = next(iter(RAM_CACHE))
+    del RAM_CACHE[oldest_key]
+  RAM_CACHE[cache_key] = (now + CACHE_TTL, payload)
+
+  return payload
