@@ -1,3 +1,4 @@
+import asyncio
 import httpx
 
 ENGINE_NAME = "youtube"
@@ -5,8 +6,6 @@ ENGINE_LABEL = "YouTube"
 ALIASES = ["yt", "video"]
 
 HEADERS = {"User-Agent": "goof-search/1.0"}
-
-# Public Piped API instances (tried in order if one is busy)
 PIPED_INSTANCES = [
     "https://pipedapi.kavin.rocks",
     "https://pipedapi.adminforge.de",
@@ -22,53 +21,62 @@ def _format_duration(seconds: int) -> str:
   return f"{hours}:{mins:02d}:{secs:02d}" if hours else f"{mins}:{secs:02d}"
 
 
-async def search(client: httpx.AsyncClient, query: str) -> list[dict]:
-  for base in PIPED_INSTANCES:
-    try:
-      r = await client.get(
-          f"{base}/search",
-          params={"q": query, "filter": "videos"},
-          headers=HEADERS,
-          timeout=4.0,
-      )
-      if r.status_code != 200:
-        continue
-      items = r.json().get("items", [])
-      results = []
-
-      for item in items:
-        if item.get("type") != "stream":
-          continue
-        video_path = item.get("url", "")
-        video_id = (
-            video_path.split("v=")[-1] if "v=" in video_path else video_path
-        )
-        if not video_id:
-          continue
-
-        uploader = item.get("uploaderName", "YouTube Creator")
-        duration = _format_duration(item.get("duration", 0))
-        views = item.get("views", 0)
-        desc = item.get("shortDescription") or f"Video by {uploader}"
-
-        results.append({
-            "title": item.get("title", "YouTube Video"),
-            "url": f"https://www.youtube.com/watch?v={video_id}",
-            "snippet": desc[:200],
-            "source": ENGINE_NAME,
-            "meta": {
-                "channel": uploader,
-                "duration": duration,
-                "views": views,
-                "thumbnail": item.get("thumbnail"),
-            },
-        })
-        if len(results) >= 6:
-          break
-
-      if results:
-        return results
-    except Exception:
+async def _fetch_instance(
+    client: httpx.AsyncClient, base: str, query: str
+) -> list[dict]:
+  r = await client.get(
+      f"{base}/search",
+      params={"q": query, "filter": "videos"},
+      headers=HEADERS,
+      timeout=1.8,
+  )
+  r.raise_for_status()
+  results = []
+  for item in r.json().get("items", []):
+    if item.get("type") != "stream":
+      continue
+    video_path = item.get("url", "")
+    video_id = video_path.split("v=")[-1] if "v=" in video_path else video_path
+    if not video_id:
       continue
 
+    uploader = item.get("uploaderName", "YouTube Creator")
+    results.append({
+        "title": item.get("title", "YouTube Video"),
+        "url": f"https://www.youtube.com/watch?v={video_id}",
+        "snippet": (item.get("shortDescription") or f"Video by {uploader}")[
+            :200
+        ],
+        "source": ENGINE_NAME,
+        "meta": {
+            "channel": uploader,
+            "duration": _format_duration(item.get("duration", 0)),
+            "views": item.get("views", 0),
+            "thumbnail": item.get("thumbnail"),
+        },
+    })
+    if len(results) >= 6:
+      break
+  if not results:
+    raise ValueError("empty")
+  return results
+
+
+async def search(client: httpx.AsyncClient, query: str) -> list[dict]:
+  tasks = [
+      asyncio.create_task(_fetch_instance(client, base, query))
+      for base in PIPED_INSTANCES
+  ]
+  try:
+    for done in asyncio.as_completed(tasks):
+      try:
+        res = await done
+        for t in tasks:
+          t.cancel()
+        return res
+      except Exception:
+        continue
+  finally:
+    for t in tasks:
+      t.cancel()
   return []
