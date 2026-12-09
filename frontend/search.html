@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>goof</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="top-header">
+    <div class="top-row">
+      <a href="index.html" class="logo">
+        <img src="potato.png" alt="potato" />
+        <span class="logo-text">goof</span>
+      </a>
+
+      <form class="search-form" action="search.html" method="GET">
+        <input
+          id="searchInput"
+          class="search-input"
+          type="text"
+          name="q"
+          autocomplete="off"
+          required
+        />
+        <button class="search-btn" type="submit">Search</button>
+      </form>
+    </div>
+
+    <nav class="tabs" id="tabsBar"></nav>
+  </header>
+
+  <main class="results-main">
+    <p class="status-bar" id="statusBar">Searching...</p>
+    <div id="contentArea"></div>
+  </main>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000";
+    const COOKIE_NAME = "goof_stats";
+    const params = new URLSearchParams(window.location.search);
+    const rawQuery = (params.get("q") || "").trim();
+
+    document.getElementById("searchInput").value = rawQuery;
+    document.title = rawQuery ? `${rawQuery} - goof` : "goof";
+
+    // --- 100% Client-Side Browser Cookie Analytics (Zero Server Pings) ---
+    function readStatsCookie() {
+      const match = document.cookie
+        .split("; ")
+        .find((row) => row.startsWith(COOKIE_NAME + "="));
+      if (!match) {
+        return { searches: 0, clicks: 0, engines: {}, recent: [] };
+      }
+      try {
+        return JSON.parse(decodeURIComponent(match.split("=")[1]));
+      } catch {
+        return { searches: 0, clicks: 0, engines: {}, recent: [] };
+      }
+    }
+
+    function writeStatsCookie(stats) {
+      // Keep cookie compact (well under browser 4KB limit)
+      while (encodeURIComponent(JSON.stringify(stats)).length > 3200 && stats.recent.length > 0) {
+        stats.recent.pop();
+      }
+      const value = encodeURIComponent(JSON.stringify(stats));
+      document.cookie = `${COOKIE_NAME}=${value}; path=/; max-age=31536000; SameSite=Lax`;
+    }
+
+    function recordSearchInCookie(query, target) {
+      const stats = readStatsCookie();
+      stats.searches += 1;
+      stats.engines[target] = (stats.engines[target] || 0) + 1;
+      stats.recent = [query, ...stats.recent.filter((q) => q !== query)].slice(0, 8);
+      writeStatsCookie(stats);
+    }
+
+    function recordClickInCookie(engineName) {
+      const stats = readStatsCookie();
+      stats.clicks += 1;
+      const key = `click_${engineName}`;
+      stats.engines[key] = (stats.engines[key] || 0) + 1;
+      writeStatsCookie(stats);
+    }
+
+    function clearStatsCookie() {
+      document.cookie = `${COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
+      renderStatsPage();
+    }
+
+    // --- Helper: Parse @target + clean query ---
+    function parseQuery(q) {
+      const m = q.match(/^@([a-zA-Z0-9_-]+)\s*(.*)$/);
+      if (m) {
+        return { target: m[1].toLowerCase(), cleanQuery: m[2].trim() };
+      }
+      return { target: "all", cleanQuery: q };
+    }
+
+    // --- Helper: Domain Favicon with Letter Fallback ---
+    function renderFavicon(url, fallbackLabel) {
+      let host = "";
+      try {
+        host = new URL(url).hostname;
+      } catch {
+        host = "";
+      }
+      const letter = escapeHtml((fallbackLabel || "?")[0].toUpperCase());
+      if (!host) {
+        return `<span class="favicon-fallback">${letter}</span>`;
+      }
+      const iconUrl = `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`;
+      return `<img class="favicon" src="${iconUrl}" alt="" onerror="this.outerHTML='<span class=\\'favicon-fallback\\'>${letter}</span>'" />`;
+    }
+
+    // --- Build Dynamic Filter Tabs (@all, @wikipedia, @reddit, @youtube, @amazon, @stats) ---
+    async function buildTabs(activeTarget, cleanQuery) {
+      const tabsBar = document.getElementById("tabsBar");
+      let engines = [];
+      try {
+        const res = await fetch(`${API_BASE}/api/engines`);
+        const data = await res.json();
+        engines = data.engines || [];
+      } catch {
+        engines = [
+          { name: "wikipedia", label: "Wikipedia" },
+          { name: "reddit", label: "Reddit" },
+          { name: "youtube", label: "YouTube" },
+          { name: "amazon", label: "Amazon" },
+        ];
+      }
+
+      const baseQuery = cleanQuery || "potato";
+      const tabItems = [
+        { key: "all", label: "All", q: baseQuery },
+        ...engines.map((e) => ({
+          key: e.name.toLowerCase(),
+          label: e.label,
+          q: `@${e.name} ${baseQuery}`,
+        })),
+        { key: "stats", label: "Your Stats", q: "@stats" },
+      ];
+
+      tabsBar.innerHTML = tabItems
+        .map((tab) => {
+          const isActive = tab.key === activeTarget ? "active" : "";
+          return `<button class="tab-btn ${isActive}" type="button" data-q="${escapeHtml(tab.q)}">${escapeHtml(tab.label)}</button>`;
+        })
+        .join("");
+
+      tabsBar.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          window.location.href = `search.html?q=${encodeURIComponent(btn.dataset.q)}`;
+        });
+      });
+    }
+
+    // --- Render Cookie Analytics View (@stats) ---
+    function renderStatsPage() {
+      const stats = readStatsCookie();
+      document.getElementById("statusBar").textContent =
+        "Stored strictly in your browser cookie (goof_stats). Nothing is sent to goof.";
+
+      const engineEntries = Object.entries(stats.engines).filter(([k]) => !k.startsWith("click_"));
+      const engineRows = engineEntries.length
+        ? engineEntries
+            .sort((a, b) => b[1] - a[1])
+            .map(([name, count]) => `<li><span>@${escapeHtml(name)}</span><strong>${count}</strong></li>`)
+            .join("")
+        : `<li><span>No searches recorded yet</span><span>0</span></li>`;
+
+      const recentRows = stats.recent.length
+        ? stats.recent
+            .map(
+              (term) =>
+                `<li><a href="search.html?q=${encodeURIComponent(term)}" style="color:#1a0dab;text-decoration:none;">${escapeHtml(term)}</a></li>`
+            )
+            .join("")
+        : `<li><span>Empty</span></li>`;
+
+      document.getElementById("contentArea").innerHTML = `
+        <div class="stats-box">
+          <h2>Your Browser Cookie Stats</h2>
+          <p class="stats-note">100% local to this browser. Clear anytime.</p>
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-num">${stats.searches}</div>
+              <div class="stat-label">Total Searches</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-num">${stats.clicks}</div>
+              <div class="stat-label">Result Clicks</div>
+            </div>
+          </div>
+          <h3 style="font-size:13px;margin-bottom:6px;">By @Engine</h3>
+          <ul class="stats-list">${engineRows}</ul>
+          <h3 style="font-size:13px;margin-bottom:6px;">Recent Queries (Max 8)</h3>
+          <ul class="stats-list">${recentRows}</ul>
+          <button class="search-btn" type="button" id="clearCookieBtn">Wipe Cookie</button>
+        </div>
+      `;
+
+      document.getElementById("clearCookieBtn").addEventListener("click", clearStatsCookie);
+    }
+
+    // --- Render Separated Engine Sections ---
+    function renderMetaLine(item) {
+      const m = item.meta || {};
+      const parts = [];
+      if (m.channel) parts.push(m.channel);
+      if (m.duration) parts.push(m.duration);
+      if (typeof m.views === "number" && m.views > 0) parts.push(`${m.views.toLocaleString()} views`);
+      if (m.subreddit) parts.push(m.subreddit);
+      if (typeof m.score === "number") parts.push(`${m.score.toLocaleString()} upvotes`);
+      if (typeof m.comments === "number") parts.push(`${m.comments.toLocaleString()} comments`);
+      return parts.length ? `<div class="result-meta">${escapeHtml(parts.join(" · "))}</div>` : "";
+    }
+
+    function renderResultCard(item, engineName) {
+      const thumb = item.meta?.thumbnail;
+      const bodyHtml = `
+        <div>
+          ${renderMetaLine(item)}
+          <p class="result-snippet">${escapeHtml(item.snippet || "")}</p>
+        </div>
+      `;
+
+      return `
+        <article class="result-item">
+          <div class="result-source-row">
+            ${renderFavicon(item.url, engineName)}
+            <span class="result-url">${escapeHtml(item.url)}</span>
+          </div>
+          <a
+            class="result-title"
+            href="${escapeHtml(item.url)}"
+            target="_blank"
+            rel="noopener"
+            data-engine="${escapeHtml(engineName)}"
+          >${escapeHtml(item.title)}</a>
+          ${
+            thumb
+              ? `<div class="result-body-flex"><img class="result-thumb" src="${escapeHtml(thumb)}" alt="" loading="lazy" />${bodyHtml}</div>`
+              : bodyHtml
+          }
+        </article>
+      `;
+    }
+
+    // --- Main Execution ---
+    async function init() {
+      const { target, cleanQuery } = parseQuery(rawQuery);
+      await buildTabs(target, cleanQuery);
+
+      if (target === "stats") {
+        renderStatsPage();
+        return;
+      }
+
+      if (!rawQuery) {
+        document.getElementById("statusBar").textContent = "Enter a search query above.";
+        return;
+      }
+
+      recordSearchInCookie(rawQuery, target);
+      const start = performance.now();
+
+      try {
+        const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(rawQuery)}`);
+        const data = await res.json();
+        const elapsed = ((performance.now() - start) / 1000).toFixed(2);
+
+        const scopeText = data.target === "all" ? "all engines" : `@${data.target}`;
+        document.getElementById("statusBar").textContent =
+          `${data.total_count} unique results across ${scopeText} (${elapsed}s)`;
+
+        const nonEmptySections = (data.sections || []).filter((sec) => sec.results.length > 0);
+
+        if (nonEmptySections.length === 0) {
+          document.getElementById("contentArea").innerHTML =
+            `<p class="result-snippet">No results found. Even the potato came up empty.</p>`;
+          return;
+        }
+
+        document.getElementById("contentArea").innerHTML = nonEmptySections
+          .map(
+            (sec) => `
+            <section class="engine-section">
+              <div class="section-header">
+                <h2>${escapeHtml(sec.label)}</h2>
+                <span class="section-count">(${sec.count})</span>
+              </div>
+              ${sec.results.map((item) => renderResultCard(item, sec.engine)).join("")}
+            </section>
+          `
+          )
+          .join("");
+
+        // Track clicks locally in browser cookie only
+        document.querySelectorAll(".result-title").forEach((link) => {
+          link.addEventListener("click", () => {
+            recordClickInCookie(link.dataset.engine || "unknown");
+          });
+        });
+      } catch {
+        document.getElementById("statusBar").textContent =
+          "Could not reach the goof Python backend at http://127.0.0.1:8000.";
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    init();
+  </script>
+</body>
+</html>
