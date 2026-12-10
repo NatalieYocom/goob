@@ -1,2 +1,2 @@
 # goob
-search engine
+search engine multiplexer
