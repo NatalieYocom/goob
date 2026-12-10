@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <title>goof</title>
   <link rel="stylesheet" href="style.css" />
   <style>
@@ -60,7 +61,7 @@
 <body>
   <header class="top-header">
     <div class="top-row">
-      <a href="index.html" class="logo">
+      <a href="/" class="logo">
         <img src="potato.png" alt="potato" />
         <span class="logo-text">goof</span>
       </a>
@@ -160,10 +161,17 @@
       if (!host) {
         return `<span class="favicon-fallback">${letter}</span>`;
       }
-      const iconUrl = `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`;
+      const iconUrl = `https://www.google.com/s2/favicons?domain=$%7BencodeURIComponent(host)%7D&sz=32`;
       return `<img class="favicon" src="${iconUrl}" alt="" onerror="this.outerHTML='<span class=\\'favicon-fallback\\'>${letter}</span>'" />`;
     }
-
+    function renderEngineLogo(domain, label) {
+      const letter = escapeHtml((label || "?")[0].toUpperCase());
+      if (!domain) {
+        return `<span class="engine-logo-fallback">${letter}</span>`;
+      }
+      const iconUrl = `https://www.google.com/s2/favicons?domain=$%7BencodeURIComponent(domain)%7D&sz=32`;
+      return `<img class="engine-logo" src="${iconUrl}" alt="" onerror="this.outerHTML='<span class=\\'engine-logo-fallback\\'>${letter}</span>'" />`;
+    }
     // --- Build Primary Tabs (All, Google, Yandex, Brave) + Organized "More ▾" Menu ---
     async function buildTabs(rawTarget, cleanQuery) {
       const tabsBar = document.getElementById("tabsBar");
@@ -204,6 +212,7 @@
         ...primaryEngines.map((e) => ({
           key: e.name.toLowerCase(),
           label: e.label,
+          domain: e.domain,
           q: `@${e.name} ${baseQuery}`,
         })),
       ];
@@ -211,6 +220,7 @@
       let html = primaryTabs
         .map((tab) => {
           const isActive = tab.key === activeTarget ? "active" : "";
+          const icon = tab.domain ? renderEngineLogo(tab.domain, tab.label) : "";
           return `<button class="tab-btn ${isActive}" type="button" data-q="${escapeHtml(tab.q)}">${escapeHtml(tab.label)}</button>`;
         })
         .join("");
@@ -230,7 +240,11 @@
             const q = `@${e.name} ${baseQuery}`;
             return `
               <button class="more-item ${isItemActive}" type="button" data-q="${escapeHtml(q)}">
-                <span>${escapeHtml(e.label)}</span>
+                <span style="display:flex;align-items:center;gap:8px;">
+                  ${renderEngineLogo(e.domain, e.label)}
+                  <span>${escapeHtml(e.label)}</span>
+                <span>
+                <span class="more-alias">${escapeHtml(aliasHint)}</span>
                 <span class="more-alias">${escapeHtml(aliasHint)}</span>
               </button>
             `;
@@ -422,6 +436,7 @@
             (sec) => `
             <section class="engine-section">
               <div class="section-header">
+                ${renderEngineLogo(sec.domain, sec.label)}
                 <h2>${escapeHtml(sec.label)}</h2>
                 <span class="section-count">(${sec.count})</span>
               </div>

@@ -139,6 +139,8 @@ def parse_query(raw_q: str) -> tuple[str, str]:
     return match.group(1).lower(), match.group(2).strip()
   return "all", raw_q.strip()
 
+def _engine_domain(eng) -> str:
+  return getattr(eng, "ENGINE_DOMAIN", f"{eng.ENGINE_NAME.lower()}.com")
 
 # --- Bounded Engine Runner ---
 async def run_engine(eng, client: httpx.AsyncClient, query: str) -> list[dict]:
@@ -165,6 +167,7 @@ async def list_engines():
               "name": eng.ENGINE_NAME,
               "label": getattr(eng, "ENGINE_LABEL", eng.ENGINE_NAME.title()),
               "aliases": getattr(eng, "ALIASES", []),
+              "domain": _engine_domain(eng),
               "include_in_all": eng.ENGINE_NAME.lower() in PRIMARY_ENGINES,
           }
           for eng in ALL_ENGINES_LIST
@@ -216,6 +219,7 @@ async def search(q: str = Query(..., min_length=1, max_length=300)):
     sections.append({
         "engine": eng.ENGINE_NAME,
         "label": getattr(eng, "ENGINE_LABEL", eng.ENGINE_NAME.title()),
+        "domain": _engine_domain(eng),
         "count": len(items),
         "results": items,
     })

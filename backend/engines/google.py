@@ -2,6 +2,7 @@ import httpx
 
 ENGINE_NAME = "google"
 ENGINE_LABEL = "Google"
+ENGINE_DOMAIN = "google.com"
 ALIASES = ["g"]
 
 SEARXNG_URL = "http://searxng:8080/search"

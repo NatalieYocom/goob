@@ -3,6 +3,7 @@ import httpx
 
 ENGINE_NAME = "youtube"
 ENGINE_LABEL = "YouTube"
+ENGINE_DOMAIN = "youtube.com"
 ALIASES = ["yt", "video"]
 
 SEARXNG_URL = "http://searxng:8080/search"

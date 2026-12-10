@@ -3,6 +3,7 @@ import httpx
 ENGINE_NAME = "brave"
 ENGINE_LABEL = "Brave"
 ALIASES = ["b", "br"]
+ENGINE_DOMAIN = "brave.com"
 ORDER = 3
 INCLUDE_IN_ALL = True
 

@@ -12,6 +12,7 @@ body {
 
 /* --- Potato + goof Lockup --- */
 .logo {
+  font-family: Quicksand, sans-serif;
   display: inline-flex;
   align-items: center;
   gap: 16px;
@@ -86,7 +87,7 @@ body {
 .quote {
   margin-top: 32px;
   font-size: 13px;
-  color: #444444;
+  color: #000000;
   text-align: center;
   min-height: 18px;
 }
@@ -328,3 +329,35 @@ body {
 .stat-label {
   font-size: 12px;
   color: #555555;
+}
+.tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .engine-logo {
+      width: 15px;
+      height: 15px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .engine-logo-fallback {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 15px;
+      height: 15px;
+      background: #000000;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: bold;
+      flex-shrink: 0;
+    }

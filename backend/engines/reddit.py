@@ -3,6 +3,7 @@ import httpx
 
 ENGINE_NAME = "reddit"
 ENGINE_LABEL = "Reddit"
+ENGINE_DOMAIN = "reddit.com"
 ALIASES = ["r"]
 
 SEARXNG_URL = "http://searxng:8080/search"

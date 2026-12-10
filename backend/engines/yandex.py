@@ -2,6 +2,7 @@ import httpx
 
 ENGINE_NAME = "yandex"
 ENGINE_LABEL = "Yandex"
+ENGINE_DOMAIN = "yandex.com"
 ALIASES = ["ydx", "ya"]
 
 SEARXNG_URL = "http://searxng:8080/search"

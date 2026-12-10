@@ -2,6 +2,7 @@ import httpx
 
 ENGINE_NAME = "github"
 ENGINE_LABEL = "GitHub"
+ENGINE_DOMAIN = "github.com"
 ALIASES = ["gh", "code"]
 
 GITHUB_API_URL = "https://api.github.com/search/repositories"
