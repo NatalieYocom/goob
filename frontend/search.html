@@ -13,14 +13,11 @@
 
     .more-dropdown {
       display: none;
-      position: absolute;
-      top: 100%;
-      left: 0;
-      margin-top: 4px;
+      position: fixed;
       background: #ffffff;
       border: 1px solid #000000;
-      min-width: 175px;
-      z-index: 100;
+      min-width: 180px;
+      z-index: 9999;
     }
 
     .more-dropdown.open {
@@ -260,20 +257,36 @@
         });
       });
 
-      // Wire "More ▾" dropdown toggle
+      // Wire "More ▾" dropdown toggle with viewport-fixed placement so .tabs overflow never clips it
       const moreBtn = document.getElementById("moreMenuBtn");
       const moreDropdown = document.getElementById("moreDropdown");
       if (moreBtn && moreDropdown) {
         moreBtn.addEventListener("click", (e) => {
+          e.preventDefault();
           e.stopPropagation();
-          moreDropdown.classList.toggle("open");
+          if (moreDropdown.classList.contains("open")) {
+            moreDropdown.classList.remove("open");
+            return;
+          }
+          const rect = moreBtn.getBoundingClientRect();
+          moreDropdown.style.top = `${rect.bottom + 4}px`;
+          moreDropdown.style.left = `${rect.left}px`;
+          moreDropdown.classList.add("open");
         });
       }
 
       return activeTarget;
     }
 
-    document.addEventListener("click", () => {
+    document.addEventListener("click", (e) => {
+      const dropdown = document.getElementById("moreDropdown");
+      const btn = document.getElementById("moreMenuBtn");
+      if (dropdown && !dropdown.contains(e.target) && e.target !== btn) {
+        dropdown.classList.remove("open");
+      }
+    });
+
+    window.addEventListener("resize", () => {
       document.getElementById("moreDropdown")?.classList.remove("open");
     });
 
