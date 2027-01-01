@@ -41,11 +41,55 @@
   <script>
     const API_BASE = "";
     const COOKIE_NAME = "goof_stats";
+    const SETTINGS_COOKIE_NAME = "goof_engines";
+    const DEFAULT_DROPDOWN_ENGINES = [
+      "duckduckgo",
+      "bing",
+      "wikipedia",
+      "github",
+      "stackoverflow",
+      "hackernews",
+      "arxiv",
+      "youtube",
+      "reddit",
+      "news",
+      "maps",
+      "amazon",
+    ];
     const params = new URLSearchParams(window.location.search);
     const rawQuery = (params.get("q") || "").trim();
 
     document.getElementById("searchInput").value = rawQuery;
     document.title = rawQuery ? `${rawQuery} - goof` : "goof";
+
+    // --- 100% Client-Side Engine Dropdown Settings Cookie ---
+    function readSelectedEngines(availableSecondary) {
+      const valid = new Set(availableSecondary.map((e) => e.name.toLowerCase()));
+      const match = document.cookie
+        .split("; ")
+        .find((row) => row.startsWith(SETTINGS_COOKIE_NAME + "="));
+      if (!match) {
+        return new Set(DEFAULT_DROPDOWN_ENGINES.filter((name) => valid.has(name)));
+      }
+      try {
+        const parsed = JSON.parse(decodeURIComponent(match.slice(SETTINGS_COOKIE_NAME.length + 1)));
+        if (Array.isArray(parsed)) {
+          return new Set(parsed.map((n) => String(n).toLowerCase()).filter((n) => valid.has(n)));
+        }
+      } catch {
+        // Fall through to defaults
+      }
+      return new Set(DEFAULT_DROPDOWN_ENGINES.filter((name) => valid.has(name)));
+    }
+
+    function writeSelectedEngines(selectedSet) {
+      const value = encodeURIComponent(JSON.stringify(Array.from(selectedSet)));
+      document.cookie = `${SETTINGS_COOKIE_NAME}=${value}; path=/; max-age=31536000; SameSite=Lax`;
+    }
+
+    function clearSelectedEngines() {
+      document.cookie = `${SETTINGS_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
+    }
 
     // --- 100% Client-Side Browser Cookie Analytics (Zero Server Pings) ---
     function readStatsCookie() {
@@ -150,10 +194,14 @@
     );
 
     // --- Render Grouped Items Inside "More ▾" Dropdown ---
-    function renderMoreItems(secondaryEngines, activeTarget, baseQuery, filterText = "") {
+    function renderMoreItems(dropdownEngines, activeTarget, baseQuery, filterText = "") {
+      if (dropdownEngines.length === 0) {
+        return `<div class="more-empty">No engines selected. Open Settings to add some.</div>`;
+      }
+
       const term = filterText.trim().toLowerCase();
       const filtered = term
-        ? secondaryEngines.filter((e) => {
+        ? dropdownEngines.filter((e) => {
             const haystack = [
               e.name,
               e.label,
@@ -164,7 +212,7 @@
               .toLowerCase();
             return haystack.includes(term);
           })
-        : secondaryEngines;
+        : dropdownEngines;
 
       if (filtered.length === 0) {
         return `<div class="more-empty">No matching engines.</div>`;
@@ -238,6 +286,10 @@
 
       const primaryEngines = engines.filter((e) => e.include_in_all !== false);
       const secondaryEngines = engines.filter((e) => e.include_in_all === false);
+      const selectedSet = readSelectedEngines(secondaryEngines);
+      const dropdownEngines = secondaryEngines.filter((e) =>
+        selectedSet.has(e.name.toLowerCase())
+      );
       const baseQuery = cleanQuery || "potato";
 
       const primaryTabs = [
@@ -264,21 +316,30 @@
         );
         const moreLabel = activeSecondary
           ? `${activeSecondary.label} ▾`
-          : `More (${secondaryEngines.length}) ▾`;
+          : dropdownEngines.length > 0
+            ? `More (${dropdownEngines.length}) ▾`
+            : "More ▾";
         const moreActiveClass = activeSecondary ? "active" : "";
 
         html += `
           <div class="more-menu">
             <button class="tab-btn ${moreActiveClass}" id="moreMenuBtn" type="button">${escapeHtml(moreLabel)}</button>
             <div class="more-dropdown" id="moreDropdown">
-              <input class="more-filter" id="moreFilter" type="text" placeholder="Filter engines..." autocomplete="off" />
-              <div id="moreList">${renderMoreItems(secondaryEngines, activeTarget, baseQuery)}</div>
+              ${
+                dropdownEngines.length > 12
+                  ? `<input class="more-filter" id="moreFilter" type="text" placeholder="Filter engines..." autocomplete="off" />`
+                  : ""
+              }
+              <div id="moreList">${renderMoreItems(dropdownEngines, activeTarget, baseQuery)}</div>
+              <button class="more-settings-link" type="button" data-q="@settings">Manage engines…</button>
             </div>
           </div>
         `;
       }
 
       const statsActive = activeTarget === "stats" ? "active" : "";
+      const settingsActive = activeTarget === "settings" ? "active" : "";
+      html += `<button class="tab-btn ${settingsActive}" type="button" data-q="@settings">Settings</button>`;
       html += `<button class="tab-btn ${statsActive}" type="button" data-q="@stats">Your Stats</button>`;
 
       tabsBar.innerHTML = html;
@@ -298,6 +359,10 @@
             moreDropdown.classList.remove("open");
             return;
           }
+          const currentSelected = readSelectedEngines(secondaryEngines);
+          const currentDropdown = secondaryEngines.filter((eng) =>
+            currentSelected.has(eng.name.toLowerCase())
+          );
           const rect = moreBtn.getBoundingClientRect();
           const left = Math.min(rect.left, window.innerWidth - 260);
           moreDropdown.style.top = `${rect.bottom + 4}px`;
@@ -305,7 +370,7 @@
           moreDropdown.classList.add("open");
           if (moreFilter) {
             moreFilter.value = "";
-            moreList.innerHTML = renderMoreItems(secondaryEngines, activeTarget, baseQuery);
+            moreList.innerHTML = renderMoreItems(currentDropdown, activeTarget, baseQuery);
             wireTabButtons(moreList);
             moreFilter.focus();
           }
@@ -315,8 +380,12 @@
       if (moreFilter && moreList) {
         moreFilter.addEventListener("click", (e) => e.stopPropagation());
         moreFilter.addEventListener("input", () => {
+          const currentSelected = readSelectedEngines(secondaryEngines);
+          const currentDropdown = secondaryEngines.filter((eng) =>
+            currentSelected.has(eng.name.toLowerCase())
+          );
           moreList.innerHTML = renderMoreItems(
-            secondaryEngines,
+            currentDropdown,
             activeTarget,
             baseQuery,
             moreFilter.value
@@ -325,7 +394,7 @@
         });
       }
 
-      return activeTarget;
+      return { activeTarget, secondaryEngines, baseQuery };
     }
 
     document.addEventListener("click", (e) => {
@@ -388,6 +457,147 @@
       document.getElementById("clearCookieBtn").addEventListener("click", clearStatsCookie);
     }
 
+    // --- Render Engine Dropdown Settings (@settings) ---
+    function renderSettingsPage(secondaryEngines, baseQuery) {
+      let selectedSet = readSelectedEngines(secondaryEngines);
+
+      const updateStatusAndDropdown = () => {
+        const dropdownEngines = secondaryEngines.filter((e) =>
+          selectedSet.has(e.name.toLowerCase())
+        );
+        document.getElementById("statusBar").textContent =
+          `${dropdownEngines.length} of ${secondaryEngines.length} engines shown in the More dropdown. Stored locally in your browser cookie (${SETTINGS_COOKIE_NAME}).`;
+
+        const moreBtn = document.getElementById("moreMenuBtn");
+        if (moreBtn) {
+          moreBtn.textContent =
+            dropdownEngines.length > 0 ? `More (${dropdownEngines.length}) ▾` : "More ▾";
+        }
+        const moreList = document.getElementById("moreList");
+        if (moreList) {
+          moreList.innerHTML = renderMoreItems(dropdownEngines, "settings", baseQuery);
+          wireTabButtons(moreList);
+        }
+      };
+
+      const renderGroupsHtml = (filterText = "") => {
+        const term = filterText.trim().toLowerCase();
+        const filtered = term
+          ? secondaryEngines.filter((e) => {
+              const haystack = [e.name, e.label, e.category || "", ...(e.aliases || [])]
+                .join(" ")
+                .toLowerCase();
+              return haystack.includes(term);
+            })
+          : secondaryEngines;
+
+        if (filtered.length === 0) {
+          return `<p class="result-snippet">No matching engines.</p>`;
+        }
+
+        const groups = new Map();
+        for (const eng of filtered) {
+          const cat = eng.category || "More";
+          if (!groups.has(cat)) groups.set(cat, []);
+          groups.get(cat).push(eng);
+        }
+
+        let html = "";
+        for (const [cat, items] of groups.entries()) {
+          html += `
+            <div class="settings-group">
+              <div class="settings-group-title">${escapeHtml(cat)}</div>
+              <div class="settings-grid">
+                ${items
+                  .map((e) => {
+                    const key = e.name.toLowerCase();
+                    const checked = selectedSet.has(key) ? "checked" : "";
+                    const aliasHint =
+                      e.aliases && e.aliases.length ? `@${e.aliases[0]}` : `@${e.name}`;
+                    return `
+                      <label class="settings-item">
+                        <input type="checkbox" data-engine-name="${escapeHtml(key)}" ${checked} />
+                        <span class="settings-item-label">
+                          ${renderEngineLogo(e.domain, e.label)}
+                          <span>${escapeHtml(e.label)}</span>
+                        </span>
+                        <span class="more-alias">${escapeHtml(aliasHint)}</span>
+                      </label>
+                    `;
+                  })
+                  .join("")}
+              </div>
+            </div>
+          `;
+        }
+        return html;
+      };
+
+      document.getElementById("contentArea").innerHTML = `
+        <div class="settings-box">
+          <h2>Dropdown Engines</h2>
+          <p class="stats-note">Choose which engines appear in the <strong>More ▾</strong> dropdown. Unchecked engines still work anytime via <code>@engine</code> search.</p>
+          <div class="settings-toolbar">
+            <input class="search-input" id="settingsFilter" type="text" placeholder="Filter engines..." autocomplete="off" />
+            <button class="settings-action-btn" type="button" id="settingsDefaultBtn">Defaults</button>
+            <button class="settings-action-btn" type="button" id="settingsAllBtn">Select all</button>
+            <button class="settings-action-btn" type="button" id="settingsNoneBtn">Clear all</button>
+          </div>
+          <div id="settingsGroups">${renderGroupsHtml()}</div>
+        </div>
+      `;
+
+      const groupsEl = document.getElementById("settingsGroups");
+      const filterEl = document.getElementById("settingsFilter");
+
+      const bindCheckboxes = () => {
+        groupsEl.querySelectorAll("input[data-engine-name]").forEach((cb) => {
+          cb.addEventListener("change", () => {
+            const key = cb.dataset.engineName;
+            if (cb.checked) {
+              selectedSet.add(key);
+            } else {
+              selectedSet.delete(key);
+            }
+            writeSelectedEngines(selectedSet);
+            updateStatusAndDropdown();
+          });
+        });
+      };
+
+      const rerender = () => {
+        groupsEl.innerHTML = renderGroupsHtml(filterEl.value);
+        bindCheckboxes();
+        updateStatusAndDropdown();
+      };
+
+      filterEl.addEventListener("input", () => {
+        groupsEl.innerHTML = renderGroupsHtml(filterEl.value);
+        bindCheckboxes();
+      });
+
+      document.getElementById("settingsDefaultBtn").addEventListener("click", () => {
+        clearSelectedEngines();
+        selectedSet = readSelectedEngines(secondaryEngines);
+        rerender();
+      });
+
+      document.getElementById("settingsAllBtn").addEventListener("click", () => {
+        selectedSet = new Set(secondaryEngines.map((e) => e.name.toLowerCase()));
+        writeSelectedEngines(selectedSet);
+        rerender();
+      });
+
+      document.getElementById("settingsNoneBtn").addEventListener("click", () => {
+        selectedSet = new Set();
+        writeSelectedEngines(selectedSet);
+        rerender();
+      });
+
+      bindCheckboxes();
+      updateStatusAndDropdown();
+    }
+
     // --- Render Separated Engine Sections ---
     function renderMetaLine(item) {
       const m = item.meta || {};
@@ -447,10 +657,18 @@
     // --- Main Execution ---
     async function init() {
       const { target, cleanQuery } = parseQuery(rawQuery);
-      const resolvedTarget = await buildTabs(target, cleanQuery);
+      const { activeTarget: resolvedTarget, secondaryEngines, baseQuery } = await buildTabs(
+        target,
+        cleanQuery
+      );
 
       if (resolvedTarget === "stats") {
         renderStatsPage();
+        return;
+      }
+
+      if (resolvedTarget === "settings") {
+        renderSettingsPage(secondaryEngines, baseQuery);
         return;
       }
 

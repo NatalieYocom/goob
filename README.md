@@ -23,6 +23,7 @@ Prefix a query with `@engine` (or an alias) to search a specific source:
 - **Social**: `@reddit` (`@r`, `@re`), `@lemmy` (`@lm`), `@mastodon` (`@masto`), `@bluesky` (`@bsky`), `@quora` (`@qa`), `@substack` (`@ss`), `@medium` (`@md`)
 - **News & More**: `@news` (`@gn`), `@maps` (`@osm`), `@amazon` (`@amz`, `@shop`), `@ebay` (`@eb`), `@imdb` (`@movies`), `@tvmaze` (`@tv`), `@steam` (`@games`)
 
+Type `@settings` (or click **Settings**) to choose which engines appear in the **More ▾** dropdown (stored locally in a browser cookie). Unchecked engines remain searchable anytime via `@engine`.
 Type `@stats` to view local browser-cookie search stats.
 
 ## Adding an Engine
