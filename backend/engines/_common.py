@@ -157,3 +157,57 @@ async def safe_search(primary_fn, fallback_fn, client: httpx.AsyncClient, query:
     return await fallback_fn(client, query)
   except Exception:
     return []
+
+
+async def mediawiki_search(
+    client: httpx.AsyncClient,
+    query: str,
+    domain: str,
+    source: str,
+    fallback_snippet: str = "Wiki article.",
+) -> list[dict]:
+  from urllib.parse import quote
+
+  async def _api(cl: httpx.AsyncClient, q: str) -> list[dict]:
+    r = await cl.get(
+        f"https://{domain}/w/api.php",
+        params={
+            "action": "query",
+            "list": "search",
+            "srsearch": q,
+            "srlimit": MAX_RESULTS,
+            "utf8": 1,
+            "format": "json",
+        },
+        headers={"User-Agent": USER_AGENT},
+        timeout=2.5,
+    )
+    r.raise_for_status()
+
+    results = []
+    for item in r.json().get("query", {}).get("search", []):
+      title = item.get("title") or ""
+      if not title:
+        continue
+      results.append(
+          make_result(
+              title=title,
+              url=f"https://{domain}/wiki/{quote(title.replace(' ', '_'))}",
+              snippet=item.get("snippet") or fallback_snippet,
+              source=source,
+          )
+      )
+    return results
+
+  async def _fb(cl: httpx.AsyncClient, q: str) -> list[dict]:
+    return await searxng_search(
+        cl,
+        q,
+        "google,bing,duckduckgo",
+        source,
+        fallback_engines=None,
+        site=domain,
+        fallback_snippet=fallback_snippet,
+    )
+
+  return await safe_search(_api, _fb, client, query)

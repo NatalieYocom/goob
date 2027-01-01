@@ -1,6 +1,6 @@
 # goob
 
-Simple search engine multiplexer powered by FastAPI, SearXNG, and zero-key public APIs.
+Simple search engine multiplexer with **100** search engines powered by FastAPI, SearXNG, and zero-key public APIs.
 
 ## Run
 
@@ -15,13 +15,14 @@ Open `http://localhost:5500`.
 Type any query to search Google, Yandex, and Brave concurrently with global URL deduplication.
 Prefix a query with `@engine` (or an alias) to search a specific source:
 
-- **Web**: `@google` (`@g`), `@yandex` (`@ydx`, `@ya`), `@brave` (`@br`), `@duckduckgo` (`@ddg`), `@bing` (`@b`), `@qwant` (`@qw`), `@startpage` (`@sp`), `@yahoo` (`@yh`), `@wiby` (`@wb`)
-- **Reference**: `@wikipedia` (`@wp`, `@wiki`), `@wiktionary` (`@wt`), `@wikidata` (`@wd`), `@dictionary` (`@dict`, `@define`), `@archive` (`@ia`), `@openlibrary` (`@ol`, `@books`), `@gutenberg` (`@gb`)
-- **Dev**: `@github` (`@gh`, `@code`), `@stackoverflow` (`@so`, `@stack`), `@stackexchange` (`@se`), `@hackernews` (`@hn`), `@mdn` (`@docs`), `@npm` (`@node`), `@pypi` (`@pip`), `@crates` (`@rs`, `@cargo`), `@dockerhub` (`@dh`, `@docker`), `@gitlab` (`@gl`), `@codeberg` (`@cb`), `@archwiki` (`@arch`, `@al`), `@huggingface` (`@hf`, `@models`), `@rubygems` (`@gem`), `@packagist` (`@php`, `@composer`), `@go` (`@golang`), `@devto` (`@dev`), `@lobsters` (`@lb`)
-- **Science**: `@arxiv` (`@arx`, `@papers`), `@pubmed` (`@pm`, `@med`), `@openalex` (`@oa`, `@scholar`), `@crossref` (`@cr`, `@doi`), `@semanticscholar` (`@s2`), `@nasa` (`@space`)
-- **Media**: `@youtube` (`@yt`, `@video`), `@vimeo` (`@vm`), `@dailymotion` (`@dm`), `@peertube` (`@pt`), `@soundcloud` (`@sc`), `@bandcamp` (`@bc`), `@musicbrainz` (`@mb`, `@music`), `@itunes` (`@applemusic`, `@podcasts`), `@genius` (`@lyrics`), `@commons` (`@wikimedia`, `@images`), `@wallhaven` (`@wh`, `@wallpapers`), `@twitch` (`@tw`), `@spotify` (`@spf`), `@pinterest` (`@pin`)
-- **Social**: `@reddit` (`@r`, `@re`), `@lemmy` (`@lm`), `@mastodon` (`@masto`), `@bluesky` (`@bsky`), `@quora` (`@qa`), `@substack` (`@ss`), `@medium` (`@md`)
-- **News & More**: `@news` (`@gn`), `@maps` (`@osm`), `@amazon` (`@amz`, `@shop`), `@ebay` (`@eb`), `@imdb` (`@movies`), `@tvmaze` (`@tv`), `@steam` (`@games`)
+- **Web (9)**: `@bing` (`@b`), `@brave` (`@br`), `@duckduckgo` (`@ddg`), `@google` (`@g`), `@qwant` (`@qw`), `@startpage` (`@sp`), `@wiby` (`@wb`, `@smallweb`), `@yahoo` (`@yh`), `@yandex` (`@ydx`, `@ya`)
+- **Reference (13)**: `@archive` (`@ia`, `@internetarchive`), `@dictionary` (`@dict`, `@define`), `@gutenberg` (`@gb`), `@openfoodfacts` (`@food`, `@off`), `@openlibrary` (`@ol`, `@books`), `@wikibooks` (`@wkb`), `@wikidata` (`@wd`), `@wikipedia` (`@wp`, `@wiki`), `@wikiquote` (`@wq`), `@wikisource` (`@ws`), `@wikiversity` (`@wku`), `@wikivoyage` (`@wv`, `@travel`), `@wiktionary` (`@wt`)
+- **Dev (28)**: `@archwiki` (`@arch`, `@al`), `@aur` (`@yay`), `@caniuse` (`@ciu`), `@codeberg` (`@cb`), `@crates` (`@rs`, `@cargo`), `@devto` (`@dev`), `@dockerhub` (`@dh`, `@docker`), `@flathub` (`@flatpak`, `@fh`), `@github` (`@gh`, `@code`), `@gitlab` (`@gl`), `@go` (`@pkggo`, `@golang`), `@hackernews` (`@hn`), `@hex` (`@elixir`), `@huggingface` (`@hf`, `@models`), `@ietf` (`@rfc`, `@rfcs`), `@lobsters` (`@lb`), `@maven` (`@mvn`, `@java`), `@mdn` (`@docs`), `@npm` (`@node`), `@nuget` (`@ng`, `@dotnet`), `@nvd` (`@cve`, `@vuln`), `@packagist` (`@php`, `@composer`), `@pubdev` (`@dart`, `@flutter`), `@pypi` (`@pip`), `@repology` (`@rp`), `@rubygems` (`@gem`), `@stackexchange` (`@se`), `@stackoverflow` (`@so`, `@stack`)
+- **Science (9)**: `@arxiv` (`@arx`, `@papers`), `@biorxiv` (`@bio`), `@crossref` (`@cr`, `@doi`), `@europepmc` (`@epmc`), `@nasa` (`@space`), `@openalex` (`@oa`, `@scholar`), `@pubmed` (`@pm`, `@med`), `@semanticscholar` (`@s2`), `@zenodo` (`@zn`)
+- **Media (17)**: `@artinstitute` (`@aic`, `@art`), `@bandcamp` (`@bc`), `@commons` (`@wikimedia`, `@images`), `@dailymotion` (`@dm`), `@genius` (`@lyrics`), `@itunes` (`@applemusic`, `@podcasts`), `@musicbrainz` (`@mb`, `@music`), `@openverse` (`@ov`, `@cc`), `@peertube` (`@pt`), `@pinterest` (`@pin`), `@soundcloud` (`@sc`), `@spotify` (`@spf`), `@twitch` (`@tw`), `@unsplash` (`@uns`, `@photos`), `@vimeo` (`@vm`), `@wallhaven` (`@wh`, `@wallpapers`), `@youtube` (`@yt`, `@video`)
+- **Social (7)**: `@bluesky` (`@bsky`), `@lemmy` (`@lm`), `@mastodon` (`@masto`), `@medium` (`@md`), `@quora` (`@qa`), `@reddit` (`@r`, `@re`), `@substack` (`@ss`)
+- **News (5)**: `@apnews` (`@ap`), `@bbc` (`@bb`), `@news` (`@gn`, `@googlenews`), `@reuters` (`@reu`), `@wikinews` (`@wn`)
+- **More (12)**: `@amazon` (`@amz`, `@shop`), `@cocktaildb` (`@cocktail`, `@drinks`), `@ebay` (`@eb`), `@goodreads` (`@gr`), `@imdb` (`@movies`), `@jikan` (`@anime`, `@mal`), `@mangadex` (`@manga`, `@mdx`), `@maps` (`@osm`, `@openstreetmap`), `@modrinth` (`@mc`, `@mods`), `@steam` (`@games`), `@themealdb` (`@recipe`, `@recipes`), `@tvmaze` (`@tv`)
 
 Type `@settings` (or click **Settings**) to choose which engines appear in the **More ▾** dropdown (stored locally in a browser cookie). Unchecked engines remain searchable anytime via `@engine`.
 Type `@stats` to view local browser-cookie search stats.
