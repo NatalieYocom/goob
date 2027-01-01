@@ -6,7 +6,7 @@ ENGINE_NAME = "itunes"
 ENGINE_LABEL = "iTunes"
 ENGINE_DOMAIN = "music.apple.com"
 CATEGORY = "Media"
-ALIASES = ["applemusic", "podcasts"]
+ALIASES = ["applemusic"]
 
 
 async def _from_api(client: httpx.AsyncClient, query: str) -> list[dict]:

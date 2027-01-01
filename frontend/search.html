@@ -480,17 +480,18 @@
         }
       };
 
-      const renderGroupsHtml = (filterText = "") => {
-        const term = filterText.trim().toLowerCase();
-        const filtered = term
-          ? secondaryEngines.filter((e) => {
-              const haystack = [e.name, e.label, e.category || "", ...(e.aliases || [])]
-                .join(" ")
-                .toLowerCase();
-              return haystack.includes(term);
-            })
-          : secondaryEngines;
+      const filterEngines = (filterText = "") => {
+        const term = filterText.trim().toLowerCase().replace(/^@+/, "");
+        if (!term) return secondaryEngines;
+        return secondaryEngines.filter((e) => {
+          const haystack = [e.name, e.label, e.category || "", ...(e.aliases || [])]
+            .join(" ")
+            .toLowerCase();
+          return haystack.includes(term);
+        });
+      };
 
+      const renderGroupsHtml = (filtered) => {
         if (filtered.length === 0) {
           return `<p class="result-snippet">No matching engines.</p>`;
         }
@@ -506,7 +507,7 @@
         for (const [cat, items] of groups.entries()) {
           html += `
             <div class="settings-group">
-              <div class="settings-group-title">${escapeHtml(cat)}</div>
+              <div class="settings-group-title">${escapeHtml(cat)} (${items.length})</div>
               <div class="settings-grid">
                 ${items
                   .map((e) => {
@@ -538,17 +539,36 @@
           <h2>Dropdown Engines</h2>
           <p class="stats-note">Choose which engines appear in the <strong>More ▾</strong> dropdown. Unchecked engines still work anytime via <code>@engine</code> search.</p>
           <div class="settings-toolbar">
-            <input class="search-input" id="settingsFilter" type="text" placeholder="Filter engines..." autocomplete="off" />
+            <div class="settings-search-wrap">
+              <input
+                class="search-input"
+                id="settingsFilter"
+                type="text"
+                placeholder="Search engines by name, @alias, or category..."
+                autocomplete="off"
+                aria-label="Search engines"
+              />
+              <button
+                class="settings-search-clear"
+                type="button"
+                id="settingsClearSearch"
+                title="Clear search"
+                aria-label="Clear search"
+              >×</button>
+            </div>
             <button class="settings-action-btn" type="button" id="settingsDefaultBtn">Defaults</button>
             <button class="settings-action-btn" type="button" id="settingsAllBtn">Select all</button>
             <button class="settings-action-btn" type="button" id="settingsNoneBtn">Clear all</button>
           </div>
-          <div id="settingsGroups">${renderGroupsHtml()}</div>
+          <div class="settings-match-info" id="settingsMatchInfo"></div>
+          <div id="settingsGroups"></div>
         </div>
       `;
 
       const groupsEl = document.getElementById("settingsGroups");
       const filterEl = document.getElementById("settingsFilter");
+      const clearSearchBtn = document.getElementById("settingsClearSearch");
+      const matchInfoEl = document.getElementById("settingsMatchInfo");
 
       const bindCheckboxes = () => {
         groupsEl.querySelectorAll("input[data-engine-name]").forEach((cb) => {
@@ -565,15 +585,35 @@
         });
       };
 
-      const rerender = () => {
-        groupsEl.innerHTML = renderGroupsHtml(filterEl.value);
+      const renderFilteredList = () => {
+        const raw = filterEl.value;
+        const filtered = filterEngines(raw);
+        clearSearchBtn.classList.toggle("visible", raw.length > 0);
+        matchInfoEl.textContent = raw.trim()
+          ? `Showing ${filtered.length} of ${secondaryEngines.length} engines`
+          : `${secondaryEngines.length} engines available`;
+        groupsEl.innerHTML = renderGroupsHtml(filtered);
         bindCheckboxes();
+      };
+
+      const rerender = () => {
+        renderFilteredList();
         updateStatusAndDropdown();
       };
 
-      filterEl.addEventListener("input", () => {
-        groupsEl.innerHTML = renderGroupsHtml(filterEl.value);
-        bindCheckboxes();
+      filterEl.addEventListener("input", renderFilteredList);
+      filterEl.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && filterEl.value) {
+          e.preventDefault();
+          filterEl.value = "";
+          renderFilteredList();
+        }
+      });
+
+      clearSearchBtn.addEventListener("click", () => {
+        filterEl.value = "";
+        renderFilteredList();
+        filterEl.focus();
       });
 
       document.getElementById("settingsDefaultBtn").addEventListener("click", () => {
@@ -594,8 +634,8 @@
         rerender();
       });
 
-      bindCheckboxes();
-      updateStatusAndDropdown();
+      rerender();
+      filterEl.focus();
     }
 
     // --- Render Separated Engine Sections ---
