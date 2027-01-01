@@ -14,6 +14,7 @@ search:
     - json
 
 engines:
+  # --- General Web ---
   - name: google
     engine: google
     shortcut: g
@@ -22,6 +23,11 @@ engines:
   - name: yandex
     engine: yandex
     shortcut: ydx
+    disabled: false
+
+  - name: brave
+    engine: brave
+    shortcut: br
     disabled: false
 
   - name: bing
@@ -34,6 +40,74 @@ engines:
     shortcut: ddg
     disabled: false
 
+  - name: qwant
+    shortcut: qw
+    disabled: false
+
+  - name: startpage
+    shortcut: sp
+    disabled: false
+
+  - name: yahoo
+    shortcut: yh
+    disabled: false
+
+  # --- News ---
+  - name: google news
+    engine: google_news
+    shortcut: gon
+    disabled: false
+
+  - name: bing news
+    engine: bing_news
+    shortcut: bin
+    disabled: false
+
+  # --- Reference ---
+  - name: wikipedia
+    engine: wikipedia
+    shortcut: wp
+    disabled: false
+
+  - name: wiktionary
+    shortcut: wt
+    disabled: false
+
+  - name: wikidata
+    shortcut: wd
+    disabled: false
+
+  # --- Dev & Tech ---
+  - name: stackoverflow
+    engine: stackoverflow
+    shortcut: so
+    disabled: false
+
+  - name: hackernews
+    engine: hackernews
+    shortcut: hn
+    disabled: false
+
+  - name: gitlab
+    engine: gitlab
+    shortcut: gl
+    disabled: false
+
+  - name: arch linux wiki
+    engine: archlinux
+    shortcut: al
+    disabled: false
+
+  # --- Science ---
+  - name: arxiv
+    shortcut: arx
+    disabled: false
+
+  - name: pubmed
+    shortcut: pub
+    disabled: false
+
+  # --- Social & Media ---
   - name: reddit
     engine: reddit
     shortcut: re
@@ -44,12 +118,28 @@ engines:
     shortcut: yt
     disabled: false
 
-  - name: wikipedia
-    engine: wikipedia
-    shortcut: wp
+  - name: vimeo
+    shortcut: vm
     disabled: false
 
-  - name: stackoverflow
-    engine: stackoverflow
-    shortcut: so
+  - name: dailymotion
+    shortcut: dm
+    disabled: false
+
+  - name: peertube
+    shortcut: pt
+    disabled: false
+
+  - name: soundcloud
+    engine: soundcloud
+    shortcut: sc
+    disabled: false
+
+  - name: bandcamp
+    engine: bandcamp
+    shortcut: bc
+    disabled: false
+
+  - name: genius
+    shortcut: gns
     disabled: false

@@ -17,9 +17,27 @@ QUOTES_FILE = BASE_DIR / "quotes.txt"
 
 PRIMARY_ENGINES = ["google", "yandex", "brave"]
 
-ENGINE_TIMEOUT = 2.2  # Hard ceiling per engine so slow APIs never stall results
+CATEGORY_ORDER = [
+    "Web",
+    "Reference",
+    "Dev",
+    "Science",
+    "Media",
+    "Social",
+    "News",
+    "More",
+]
+
+ENGINE_TIMEOUT = 4.0  # Hard ceiling per engine (allows primary + fallback)
 CACHE_TTL = 300  # 5-minute RAM-only cache (zero disk writes)
-MAX_CACHE_ITEMS = 256
+MAX_CACHE_ITEMS = 512
+
+
+def _category_rank(category: str) -> int:
+  try:
+    return CATEGORY_ORDER.index(category)
+  except ValueError:
+    return len(CATEGORY_ORDER)
 
 
 # --- Auto-Discover Engine Plugins Once at Startup ---
@@ -39,19 +57,23 @@ def load_engines() -> tuple[list, list, dict]:
       discovered[name] = module
       lookup[name] = module
       for alias in getattr(module, "ALIASES", []):
-        lookup[alias.lower()] = module
+        alias_key = alias.lower()
+        if alias_key not in lookup:
+          lookup[alias_key] = module
 
-  # 1. Hardcoded primary trio in exact order
+  # 1. Primary trio in exact order
   primary_list = [
       discovered[name] for name in PRIMARY_ENGINES if name in discovered
   ]
 
-  # 2. All other engines ordered alphabetically for the "More" menu
-  secondary_list = [
-      discovered[name]
-      for name in sorted(discovered.keys())
-      if name not in PRIMARY_ENGINES
-  ]
+  # 2. All other engines grouped by category, then alphabetically by label
+  secondary_list = sorted(
+      (eng for name, eng in discovered.items() if name not in PRIMARY_ENGINES),
+      key=lambda e: (
+          _category_rank(getattr(e, "CATEGORY", "More")),
+          getattr(e, "ENGINE_LABEL", e.ENGINE_NAME).lower(),
+      ),
+  )
 
   return primary_list, primary_list + secondary_list, lookup
 
@@ -76,9 +98,9 @@ RAM_CACHE: dict[str, tuple[float, dict]] = {}
 @asynccontextmanager
 async def lifespan(app: FastAPI):
   app.state.http = httpx.AsyncClient(
-      timeout=httpx.Timeout(ENGINE_TIMEOUT, connect=1.2),
+      timeout=httpx.Timeout(ENGINE_TIMEOUT, connect=1.5),
       follow_redirects=True,
-      limits=httpx.Limits(max_connections=60, max_keepalive_connections=30),
+      limits=httpx.Limits(max_connections=80, max_keepalive_connections=40),
   )
   yield
   await app.state.http.aclose()
@@ -108,12 +130,17 @@ TRACKING_PARAMS = frozenset({
     "tag",
     "fbclid",
     "gclid",
+    "igshid",
+    "mc_cid",
+    "mc_eid",
 })
 
 
 def normalize_url(raw_url: str) -> str:
   try:
     parsed = urlparse(raw_url.strip())
+    if not parsed.netloc:
+      return ""
     netloc = parsed.netloc.lower().removeprefix("www.")
     path = parsed.path.rstrip("/")
     clean_query = urlencode(
@@ -139,8 +166,10 @@ def parse_query(raw_q: str) -> tuple[str, str]:
     return match.group(1).lower(), match.group(2).strip()
   return "all", raw_q.strip()
 
+
 def _engine_domain(eng) -> str:
   return getattr(eng, "ENGINE_DOMAIN", f"{eng.ENGINE_NAME.lower()}.com")
+
 
 # --- Bounded Engine Runner ---
 async def run_engine(eng, client: httpx.AsyncClient, query: str) -> list[dict]:
@@ -168,6 +197,7 @@ async def list_engines():
               "label": getattr(eng, "ENGINE_LABEL", eng.ENGINE_NAME.title()),
               "aliases": getattr(eng, "ALIASES", []),
               "domain": _engine_domain(eng),
+              "category": getattr(eng, "CATEGORY", "More"),
               "include_in_all": eng.ENGINE_NAME.lower() in PRIMARY_ENGINES,
           }
           for eng in ALL_ENGINES_LIST
@@ -231,10 +261,11 @@ async def search(q: str = Query(..., min_length=1, max_length=300)):
       "sections": sections,
   }
 
-  # Evict oldest entry if cache is full, then store in RAM
-  if len(RAM_CACHE) >= MAX_CACHE_ITEMS:
-    oldest_key = next(iter(RAM_CACHE))
-    del RAM_CACHE[oldest_key]
-  RAM_CACHE[cache_key] = (now + CACHE_TTL, payload)
+  # Only cache non-empty results so transient failures don't poison cache
+  if total_count > 0:
+    if len(RAM_CACHE) >= MAX_CACHE_ITEMS:
+      oldest_key = next(iter(RAM_CACHE))
+      del RAM_CACHE[oldest_key]
+    RAM_CACHE[cache_key] = (now + CACHE_TTL, payload)
 
   return payload

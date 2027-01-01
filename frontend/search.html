@@ -3,60 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <title>goof</title>
   <link rel="stylesheet" href="style.css" />
-  <style>
-    .more-menu {
-      position: relative;
-      display: inline-block;
-    }
-
-    .more-dropdown {
-      display: none;
-      position: fixed;
-      background: #ffffff;
-      border: 1px solid #000000;
-      min-width: 180px;
-      z-index: 9999;
-    }
-
-    .more-dropdown.open {
-      display: block;
-    }
-
-    .more-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      width: 100%;
-      background: #ffffff;
-      border: none;
-      border-bottom: 1px solid #eeeeee;
-      padding: 7px 10px;
-      text-align: left;
-      cursor: pointer;
-      font-family: inherit;
-      font-size: 13px;
-      color: #111111;
-    }
-
-    .more-item:last-child {
-      border-bottom: none;
-    }
-
-    .more-item:hover,
-    .more-item.active {
-      background: #f2f2f2;
-      font-weight: bold;
-    }
-
-    .more-alias {
-      color: #777777;
-      font-size: 11px;
-      margin-left: 12px;
-    }
-  </style>
 </head>
 <body>
   <header class="top-header">
@@ -105,7 +56,7 @@
         return { searches: 0, clicks: 0, engines: {}, recent: [] };
       }
       try {
-        return JSON.parse(decodeURIComponent(match.split("=")[1]));
+        return JSON.parse(decodeURIComponent(match.slice(COOKIE_NAME.length + 1)));
       } catch {
         return { searches: 0, clicks: 0, engines: {}, recent: [] };
       }
@@ -140,6 +91,16 @@
       renderStatsPage();
     }
 
+    // --- Helper: Escape HTML ---
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     // --- Helper: Parse @target + clean query ---
     function parseQuery(q) {
       const m = q.match(/^@([a-zA-Z0-9_-]+)\s*(.*)$/);
@@ -149,7 +110,16 @@
       return { target: "all", cleanQuery: q };
     }
 
-    // --- Helper: Domain Favicon with Letter Fallback ---
+    // --- Helper: Domain Favicon & Engine Logo with Safe Fallback ---
+    function renderIcon(domain, label, imgClass, fallbackClass) {
+      const letter = escapeHtml((label || "?")[0].toUpperCase());
+      if (!domain) {
+        return `<span class="${fallbackClass}">${letter}</span>`;
+      }
+      const iconUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32`;
+      return `<img class="${imgClass}" src="${iconUrl}" alt="" loading="lazy" data-fallback-class="${fallbackClass}" data-fallback-letter="${letter}" />`;
+    }
+
     function renderFavicon(url, fallbackLabel) {
       let host = "";
       try {
@@ -157,22 +127,89 @@
       } catch {
         host = "";
       }
-      const letter = escapeHtml((fallbackLabel || "?")[0].toUpperCase());
-      if (!host) {
-        return `<span class="favicon-fallback">${letter}</span>`;
-      }
-      const iconUrl = `https://www.google.com/s2/favicons?domain=$%7BencodeURIComponent(host)%7D&sz=32`;
-      return `<img class="favicon" src="${iconUrl}" alt="" onerror="this.outerHTML='<span class=\\'favicon-fallback\\'>${letter}</span>'" />`;
+      return renderIcon(host, fallbackLabel, "favicon", "favicon-fallback");
     }
+
     function renderEngineLogo(domain, label) {
-      const letter = escapeHtml((label || "?")[0].toUpperCase());
-      if (!domain) {
-        return `<span class="engine-logo-fallback">${letter}</span>`;
-      }
-      const iconUrl = `https://www.google.com/s2/favicons?domain=$%7BencodeURIComponent(domain)%7D&sz=32`;
-      return `<img class="engine-logo" src="${iconUrl}" alt="" onerror="this.outerHTML='<span class=\\'engine-logo-fallback\\'>${letter}</span>'" />`;
+      return renderIcon(domain, label, "engine-logo", "engine-logo-fallback");
     }
-    // --- Build Primary Tabs (All, Google, Yandex, Brave) + Organized "More ▾" Menu ---
+
+    // Global capture listener for broken icon images (zero inline JS injection risk)
+    document.addEventListener(
+      "error",
+      (e) => {
+        const img = e.target;
+        if (img && img.tagName === "IMG" && img.dataset.fallbackClass) {
+          const span = document.createElement("span");
+          span.className = img.dataset.fallbackClass;
+          span.textContent = img.dataset.fallbackLetter || "?";
+          img.replaceWith(span);
+        }
+      },
+      true
+    );
+
+    // --- Render Grouped Items Inside "More ▾" Dropdown ---
+    function renderMoreItems(secondaryEngines, activeTarget, baseQuery, filterText = "") {
+      const term = filterText.trim().toLowerCase();
+      const filtered = term
+        ? secondaryEngines.filter((e) => {
+            const haystack = [
+              e.name,
+              e.label,
+              e.category || "",
+              ...(e.aliases || []),
+            ]
+              .join(" ")
+              .toLowerCase();
+            return haystack.includes(term);
+          })
+        : secondaryEngines;
+
+      if (filtered.length === 0) {
+        return `<div class="more-empty">No matching engines.</div>`;
+      }
+
+      const groups = new Map();
+      for (const eng of filtered) {
+        const cat = eng.category || "More";
+        if (!groups.has(cat)) groups.set(cat, []);
+        groups.get(cat).push(eng);
+      }
+
+      let html = "";
+      for (const [cat, items] of groups.entries()) {
+        html += `<div class="more-group-label">${escapeHtml(cat)}</div>`;
+        html += items
+          .map((e) => {
+            const key = e.name.toLowerCase();
+            const isItemActive = key === activeTarget ? "active" : "";
+            const aliasHint = e.aliases && e.aliases.length ? `@${e.aliases[0]}` : `@${e.name}`;
+            const q = `@${e.name} ${baseQuery}`;
+            return `
+              <button class="more-item ${isItemActive}" type="button" data-q="${escapeHtml(q)}">
+                <span class="more-item-main">
+                  ${renderEngineLogo(e.domain, e.label)}
+                  <span>${escapeHtml(e.label)}</span>
+                </span>
+                <span class="more-alias">${escapeHtml(aliasHint)}</span>
+              </button>
+            `;
+          })
+          .join("");
+      }
+      return html;
+    }
+
+    function wireTabButtons(container) {
+      container.querySelectorAll("[data-q]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          window.location.href = `search.html?q=${encodeURIComponent(btn.dataset.q)}`;
+        });
+      });
+    }
+
+    // --- Build Primary Tabs (All, Google, Yandex, Brave) + Grouped "More ▾" Menu ---
     async function buildTabs(rawTarget, cleanQuery) {
       const tabsBar = document.getElementById("tabsBar");
       let engines = [];
@@ -182,13 +219,9 @@
         engines = data.engines || [];
       } catch {
         engines = [
-          { name: "google", label: "Google", aliases: ["g"], include_in_all: true },
-          { name: "yandex", label: "Yandex", aliases: ["y"], include_in_all: true },
-          { name: "brave", label: "Brave", aliases: ["b"], include_in_all: true },
-          { name: "github", label: "GitHub", aliases: ["gh"], include_in_all: false },
-          { name: "reddit", label: "Reddit", aliases: ["r"], include_in_all: false },
-          { name: "stackoverflow", label: "Stack Overflow", aliases: ["so"], include_in_all: false },
-          { name: "youtube", label: "YouTube", aliases: ["yt"], include_in_all: false },
+          { name: "google", label: "Google", domain: "google.com", aliases: ["g"], include_in_all: true },
+          { name: "yandex", label: "Yandex", domain: "yandex.com", aliases: ["ydx"], include_in_all: true },
+          { name: "brave", label: "Brave", domain: "brave.com", aliases: ["br"], include_in_all: true },
         ];
       }
 
@@ -208,7 +241,7 @@
       const baseQuery = cleanQuery || "potato";
 
       const primaryTabs = [
-        { key: "all", label: "All", q: baseQuery },
+        { key: "all", label: "All", domain: null, q: baseQuery },
         ...primaryEngines.map((e) => ({
           key: e.name.toLowerCase(),
           label: e.label,
@@ -221,7 +254,7 @@
         .map((tab) => {
           const isActive = tab.key === activeTarget ? "active" : "";
           const icon = tab.domain ? renderEngineLogo(tab.domain, tab.label) : "";
-          return `<button class="tab-btn ${isActive}" type="button" data-q="${escapeHtml(tab.q)}">${escapeHtml(tab.label)}</button>`;
+          return `<button class="tab-btn ${isActive}" type="button" data-q="${escapeHtml(tab.q)}">${icon}${escapeHtml(tab.label)}</button>`;
         })
         .join("");
 
@@ -229,32 +262,18 @@
         const activeSecondary = secondaryEngines.find(
           (e) => e.name.toLowerCase() === activeTarget
         );
-        const moreLabel = activeSecondary ? `More: ${activeSecondary.label} ▾` : "More ▾";
+        const moreLabel = activeSecondary
+          ? `${activeSecondary.label} ▾`
+          : `More (${secondaryEngines.length}) ▾`;
         const moreActiveClass = activeSecondary ? "active" : "";
-
-        const dropdownItems = secondaryEngines
-          .map((e) => {
-            const key = e.name.toLowerCase();
-            const isItemActive = key === activeTarget ? "active" : "";
-            const aliasHint = e.aliases && e.aliases.length ? `@${e.aliases[0]}` : `@${e.name}`;
-            const q = `@${e.name} ${baseQuery}`;
-            return `
-              <button class="more-item ${isItemActive}" type="button" data-q="${escapeHtml(q)}">
-                <span style="display:flex;align-items:center;gap:8px;">
-                  ${renderEngineLogo(e.domain, e.label)}
-                  <span>${escapeHtml(e.label)}</span>
-                <span>
-                <span class="more-alias">${escapeHtml(aliasHint)}</span>
-                <span class="more-alias">${escapeHtml(aliasHint)}</span>
-              </button>
-            `;
-          })
-          .join("");
 
         html += `
           <div class="more-menu">
             <button class="tab-btn ${moreActiveClass}" id="moreMenuBtn" type="button">${escapeHtml(moreLabel)}</button>
-            <div class="more-dropdown" id="moreDropdown">${dropdownItems}</div>
+            <div class="more-dropdown" id="moreDropdown">
+              <input class="more-filter" id="moreFilter" type="text" placeholder="Filter engines..." autocomplete="off" />
+              <div id="moreList">${renderMoreItems(secondaryEngines, activeTarget, baseQuery)}</div>
+            </div>
           </div>
         `;
       }
@@ -263,17 +282,14 @@
       html += `<button class="tab-btn ${statsActive}" type="button" data-q="@stats">Your Stats</button>`;
 
       tabsBar.innerHTML = html;
-
-      // Wire navigation for all direct tabs & dropdown engine items
-      tabsBar.querySelectorAll("[data-q]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          window.location.href = `search.html?q=${encodeURIComponent(btn.dataset.q)}`;
-        });
-      });
+      wireTabButtons(tabsBar);
 
       // Wire "More ▾" dropdown toggle with viewport-fixed placement so .tabs overflow never clips it
       const moreBtn = document.getElementById("moreMenuBtn");
       const moreDropdown = document.getElementById("moreDropdown");
+      const moreFilter = document.getElementById("moreFilter");
+      const moreList = document.getElementById("moreList");
+
       if (moreBtn && moreDropdown) {
         moreBtn.addEventListener("click", (e) => {
           e.preventDefault();
@@ -283,9 +299,29 @@
             return;
           }
           const rect = moreBtn.getBoundingClientRect();
+          const left = Math.min(rect.left, window.innerWidth - 260);
           moreDropdown.style.top = `${rect.bottom + 4}px`;
-          moreDropdown.style.left = `${rect.left}px`;
+          moreDropdown.style.left = `${Math.max(8, left)}px`;
           moreDropdown.classList.add("open");
+          if (moreFilter) {
+            moreFilter.value = "";
+            moreList.innerHTML = renderMoreItems(secondaryEngines, activeTarget, baseQuery);
+            wireTabButtons(moreList);
+            moreFilter.focus();
+          }
+        });
+      }
+
+      if (moreFilter && moreList) {
+        moreFilter.addEventListener("click", (e) => e.stopPropagation());
+        moreFilter.addEventListener("input", () => {
+          moreList.innerHTML = renderMoreItems(
+            secondaryEngines,
+            activeTarget,
+            baseQuery,
+            moreFilter.value
+          );
+          wireTabButtons(moreList);
         });
       }
 
@@ -356,12 +392,24 @@
     function renderMetaLine(item) {
       const m = item.meta || {};
       const parts = [];
+      if (m.author) parts.push(m.author);
       if (m.channel) parts.push(m.channel);
       if (m.duration) parts.push(m.duration);
-      if (typeof m.views === "number" && m.views > 0) parts.push(`${m.views.toLocaleString()} views`);
+      if (m.date) parts.push(m.date);
+      if (m.language) parts.push(m.language);
+      if (m.category) parts.push(m.category);
+      if (m.rating) parts.push(m.rating);
+      if (m.price) parts.push(m.price);
       if (m.subreddit) parts.push(m.subreddit);
-      if (typeof m.score === "number") parts.push(`${m.score.toLocaleString()} upvotes`);
+      if (typeof m.stars === "number") parts.push(`★ ${m.stars.toLocaleString()}`);
+      if (typeof m.votes === "number") parts.push(`${m.votes.toLocaleString()} votes`);
+      if (typeof m.points === "number") parts.push(`${m.points.toLocaleString()} points`);
+      if (typeof m.score === "number") parts.push(`${m.score.toLocaleString()} score`);
+      if (typeof m.answers === "number") parts.push(`${m.answers.toLocaleString()} answers`);
       if (typeof m.comments === "number") parts.push(`${m.comments.toLocaleString()} comments`);
+      if (typeof m.downloads === "number") parts.push(`${m.downloads.toLocaleString()} downloads`);
+      if (typeof m.citations === "number") parts.push(`${m.citations.toLocaleString()} citations`);
+      if (typeof m.views === "number" && m.views > 0) parts.push(`${m.views.toLocaleString()} views`);
       return parts.length ? `<div class="result-meta">${escapeHtml(parts.join(" · "))}</div>` : "";
     }
 
@@ -419,11 +467,15 @@
         const data = await res.json();
         const elapsed = ((performance.now() - start) / 1000).toFixed(2);
 
-        const scopeText = data.target === "all" ? "Google, Yandex & Brave" : `@${data.target}`;
+        const sections = data.sections || [];
+        const scopeText =
+          data.target === "all"
+            ? sections.map((s) => s.label).join(", ") || "all engines"
+            : `@${data.target}`;
         document.getElementById("statusBar").textContent =
           `${data.total_count} unique results across ${scopeText} (${elapsed}s)`;
 
-        const nonEmptySections = (data.sections || []).filter((sec) => sec.results.length > 0);
+        const nonEmptySections = sections.filter((sec) => sec.results.length > 0);
 
         if (nonEmptySections.length === 0) {
           document.getElementById("contentArea").innerHTML =
@@ -453,16 +505,8 @@
         });
       } catch {
         document.getElementById("statusBar").textContent =
-          "Could not reach the goof Python backend at http://127.0.0.1:8000.";
+          "Could not reach the goof backend.";
       }
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
     }
 
     init();

@@ -134,7 +134,7 @@ body {
   white-space: nowrap;
 }
 
-/* --- Google-Style Filter Tabs --- */
+/* --- Filter Tabs & More Menu --- */
 .tabs {
   display: flex;
   gap: 20px;
@@ -144,6 +144,9 @@ body {
 }
 
 .tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: none;
   border: none;
   border-bottom: 3px solid transparent;
@@ -163,6 +166,137 @@ body {
   color: #000000;
   font-weight: 700;
   border-bottom-color: #000000;
+}
+
+.more-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.more-dropdown {
+  display: none;
+  position: fixed;
+  background: #ffffff;
+  border: 1px solid #000000;
+  min-width: 240px;
+  max-width: 290px;
+  max-height: 70vh;
+  overflow-y: auto;
+  z-index: 9999;
+}
+
+.more-dropdown.open {
+  display: block;
+}
+
+.more-filter {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid #000000;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  background: #fafafa;
+  outline: none;
+}
+
+.more-group-label {
+  padding: 7px 10px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #666666;
+  background: #f6f6f6;
+  border-bottom: 1px solid #eeeeee;
+}
+
+.more-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  background: #ffffff;
+  border: none;
+  border-bottom: 1px solid #eeeeee;
+  padding: 7px 10px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  color: #111111;
+}
+
+.more-item:last-child {
+  border-bottom: none;
+}
+
+.more-item:hover,
+.more-item.active {
+  background: #f2f2f2;
+  font-weight: 700;
+}
+
+.more-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.more-alias {
+  color: #777777;
+  font-size: 11px;
+  font-weight: 400;
+  margin-left: 12px;
+}
+
+.more-empty {
+  padding: 10px;
+  font-size: 12px;
+  color: #666666;
+}
+
+/* --- Engine Logos & Favicons --- */
+.engine-logo {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.engine-logo-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  background: #000000;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.favicon {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.favicon-fallback {
+  width: 16px;
+  height: 16px;
+  background: #000000;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 /* --- Results Feed & Separated Sections --- */
@@ -218,26 +352,6 @@ body {
   align-items: center;
   gap: 8px;
   margin-bottom: 4px;
-}
-
-.favicon {
-  width: 16px;
-  height: 16px;
-  display: block;
-  flex-shrink: 0;
-}
-
-.favicon-fallback {
-  width: 16px;
-  height: 16px;
-  background: #000000;
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
 }
 
 .result-url {
@@ -330,34 +444,39 @@ body {
   font-size: 12px;
   color: #555555;
 }
-.tab-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
 
-    .section-header {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
+.stats-list {
+  list-style: none;
+  border: 1px solid #e0e0e0;
+  margin-bottom: 16px;
+}
 
-    .engine-logo {
-      width: 15px;
-      height: 15px;
-      object-fit: contain;
-      flex-shrink: 0;
-    }
+.stats-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 10px;
+  font-size: 13px;
+  border-bottom: 1px solid #eeeeee;
+}
 
-    .engine-logo-fallback {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 15px;
-      height: 15px;
-      background: #000000;
-      color: #ffffff;
-      font-size: 10px;
-      font-weight: bold;
-      flex-shrink: 0;
-    }
+.stats-list li:last-child {
+  border-bottom: none;
+}
+
+@media (max-width: 720px) {
+  .top-header {
+    padding: 14px 16px 0;
+  }
+
+  .tabs {
+    padding-left: 0;
+  }
+
+  .results-main {
+    padding: 16px 16px 48px;
+  }
+
+  .result-body-flex {
+    flex-direction: column;
+  }
+}
